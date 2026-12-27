@@ -17,13 +17,17 @@ Fürs iPhone muss der Ordner unter einer https-Adresse liegen (z. B. GitHub Page
 | Stationen, Status, Preise ohne Karte | [MobiData BW, OCPDB](https://api.mobidata-bw.de/ocpdb/documentation/public.json) | Status jede Minute, Preise alle 12 Stunden |
 | Preise mit Karte | `KARTE` in `js/daten.js`, abgeschrieben von [ladeverbundplus.de/laden](https://ladeverbundplus.de/laden/) | **von Hand pflegen**, Stand 1. September 2026 |
 | PayPal bei den Berliner Stadtwerken | [berlinerstadtwerke.de](https://berlinerstadtwerke.de/oeffentliche-ladeinfrastruktur/) | fest hinterlegt |
+| Parkhäuser | Name oder Betreiber der Station, sonst Umriss aus OpenStreetMap in `daten/parkhaeuser.json` | von Hand: `python3 werkzeuge/parkhaeuser.py`, Stand 27. Dezember 2026 |
 | Karte, Ortssuche | OpenFreeMap, Photon | |
 
 - Verbund-Stationen erkennt die App an der Kennung `DE*LVP`. Betreibt ein Partner Säulen unter eigener Kennung, erscheinen sie nicht unter „Meine Karte“.
 - Stationen ohne Live-Meldung (nur im Register der Bundesnetzagentur) sind ausgeblendet.
 - Netto gemeldete Preise werden in brutto umgerechnet. Meldet eine Quelle nicht, ob netto oder brutto, gilt der Preis als brutto.
+- Preisstufen: €€ ab 0,50 € je kWh (AC) oder 0,60 € (DC), €€€ ab 0,65 € oder 0,85 €, Startgebühr auf 30 kWh umgelegt. Die Grenzen stehen als `STUFEN` in `js/daten.js`.
+- Die Parkhaus-Kennzeichnung ist nicht vollständig: Tiefgaragen ohne passenden Namen fehlen, und Säulen direkt an der Hauswand können falsch zugeordnet sein.
+- Apple Karten öffnet einen benannten Pin an der gemeldeten Position, nicht Apples eigenen Eintrag. Dafür bräuchte es Apples Place ID, die in den Daten fehlt.
 - Abfragen bleiben unter 500 Einträgen, darüber drosselt die Schnittstelle.
 
 ## Aufbau
 
-`js/daten.js` Umrechnung und Preise, `js/api.js` Abrufe, `js/ring.js` Marker, `js/app.js` Oberfläche, `sw.js` Start bei schwachem Netz.
+`js/daten.js` Umrechnung und Preise, `js/api.js` Abrufe, `js/parkhaus.js` Parkhaus-Erkennung, `js/ring.js` Marker, `js/app.js` Oberfläche, `sw.js` Start bei schwachem Netz.
