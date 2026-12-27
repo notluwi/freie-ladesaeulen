@@ -25,7 +25,7 @@ Fürs iPhone muss der Ordner unter einer https-Adresse liegen (z. B. GitHub Page
 - Netto gemeldete Preise werden in brutto umgerechnet. Meldet eine Quelle nicht, ob netto oder brutto, gilt der Preis als brutto.
 - Preisstufen: €€ ab 0,50 € je kWh (AC) oder 0,60 € (DC), €€€ ab 0,65 € oder 0,85 €, Startgebühr auf 30 kWh umgelegt. Die Grenzen stehen als `STUFEN` in `js/daten.js`.
 - Die Parkhaus-Kennzeichnung ist nicht vollständig: Tiefgaragen ohne passenden Namen fehlen, und Säulen direkt an der Hauswand können falsch zugeordnet sein.
-- Apple Karten öffnet einen benannten Pin an der gemeldeten Position, nicht Apples eigenen Eintrag. Dafür bräuchte es Apples Place ID, die in den Daten fehlt.
+- Apple Karten öffnet den eigenen Eintrag der Station, wenn ihre Place ID in `daten/apple.json` steht, sonst einen benannten Pin. Ergänzen auf dem Mac: `python3 werkzeuge/apple_eintraege.py 52.5235 13.4070 50`.
 - Abfragen bleiben unter 500 Einträgen, darüber drosselt die Schnittstelle.
 
 ## Aufbau
