@@ -1,0 +1,33 @@
+<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>Tests</title><body style="font:15px/1.6 sans-serif"><ol id="o"></ol>
+<script type="module">
+import { leseTarif, leseStation, ohneDoppelte, sicht, kartenPreis, alsWeg } from '../js/daten.js';
+import { felderIn } from '../js/api.js';
+const o = document.querySelector('#o'); let schlecht = 0;
+const gleich = (name, ist, soll) => { const ok = JSON.stringify(ist) === JSON.stringify(soll); if (!ok) schlecht++; o.insertAdjacentHTML('beforeend', `<li>${ok ? 'OK' : 'FEHLER'}: ${name}${ok ? '' : ` – ist ${JSON.stringify(ist)}, soll ${JSON.stringify(soll)}`}</li>`); };
+const E = (type, price, r, x = {}) => ({ price_components: [{ type, price, ...x }], restrictions: r });
+const bsw = leseTarif({ elements: [E('ENERGY', .55), E('TIME', 0), E('TIME', 1.2, { min_duration: 14400 })] });
+gleich('Berliner Stadtwerke AC: 0,55 € und 0,02 €/Min. ab 240 Min.', [bsw.min, bsw.block], [.55, { proMin: .02, abMin: 240 }]);
+gleich('EnBW netto wird brutto 0,68 €', leseTarif({ tax_included: 'NO', elements: [E('ENERGY', .57142857, null, { tax_included: false, taxes: [{ name: 'VAT', percentage: '19' }] })] }).min, .68);
+gleich('Steuersatz als 0.19 geschrieben', leseTarif({ elements: [E('ENERGY', .5, null, { tax_included: false, taxes: [{ name: 'VAT', percentage: '0.19' }] })] }).min, .6);
+gleich('Brutto bleibt brutto', leseTarif({ tax_included: 'YES', elements: [E('ENERGY', .6, null, { tax_included: true, taxes: [{ name: 'VAT', percentage: '19' }] })] }).min, .6);
+gleich('Startgebühr', leseTarif({ elements: [E('FLAT', 2), E('ENERGY', .49)] }).start, 2);
+gleich('Tarif ohne Preis wird verworfen', leseTarif({ elements: [E('FLAT', 0)] }), null);
+const roh = (id, quelle, evses, betreiber = 'X') => ({ id, source: quelle, address: 'A', coordinates: { lat: 52, lon: 13 }, operator: { name: betreiber }, charging_pool: [{ capabilities: [], evses: evses.map(([evse_id, status, standard, w, tariff_ids = []], i) => ({ uid: id + i, evse_id, status, connectors: [{ standard, power_type: standard.includes('COMBO') ? 'DC' : 'AC_3_PHASE', max_electric_power: w, tariff_ids }] })) }] });
+const lv = leseStation(roh('1', 'datex2_chargecloud', [['DE*LVP*E1', 'AVAILABLE', 'IEC_62196_T2', 11000, ['t']], ['DE*LVP*E2', 'OUTOFORDER', 'IEC_62196_T2_COMBO', 150000], ['DE*LVP*E3', 'CHARGING', 'IEC_62196_T2_COMBO', 50000]]));
+gleich('Verbund erkannt', lv.verbund, true);
+gleich('Status', lv.punkte.map(p => p.status), ['frei', 'defekt', 'belegt']);
+gleich('Kartenpreis: AC, DC, DC bis 50 kW wie AC', lv.punkte.map(p => kartenPreis(lv, p, 'standard').min), [.55, .68, .55]);
+gleich('Partner-Tarif', lv.punkte.map(p => kartenPreis(lv, p, 'partner').min), [.44, .52, .44]);
+const f = { modus: 'alle', stecker: new Set(), nurFreie: false, tarif: 'standard' }, T = new Map([['t', { min: .52, max: .52, start: 0 }]]);
+gleich('Günstigster Preis gewinnt (ohne Karte)', sicht(lv, f, T).preis.min, .52);
+gleich('Modus Karte zeigt Kartenpreis', sicht(lv, { ...f, modus: 'karte' }, T).preis.min, .55);
+gleich('CCS-Filter zählt nur CCS', sicht(lv, { ...f, stecker: new Set(['ccs']) }, T).n, { frei: 0, belegt: 1, defekt: 1, unbekannt: 0 });
+gleich('CCS und nur freie: passt nicht', sicht(lv, { ...f, stecker: new Set(['ccs']), nurFreie: true }, T), null);
+const doppelt = leseStation(roh('2', 'datex2_ecomovement', [['DELVPE1', 'UNKNOWN', 'IEC_62196_T2', 11000], ['DEXYZE9', 'AVAILABLE', 'IEC_62196_T2', 11000]]));
+gleich('Doppelte Punkte: direkte Quelle gewinnt', ohneDoppelte([doppelt, lv]).map(s => [s.id, s.punkte.length]), [['1', 3], ['2', 1]]);
+const fremd = leseStation(roh('3', 'datex2_chargecloud', [['DE*BSW*E1', 'AVAILABLE', 'IEC_62196_T2', 11000]], 'Berliner Stadtwerke GmbH'));
+gleich('Berliner Stadtwerke: PayPal ja, Karte nein', [fremd.paypal, sicht(fremd, { ...f, modus: 'karte' }, T)], [true, null]);
+gleich('Entfernung', [alsWeg(234), alsWeg(1540)], ['230 m', '1,5 km']);
+gleich('Kartenfelder: Mitte zuerst', felderIn({ sued: 52.46, nord: 52.6, west: 13.31, ost: 13.39 })[0], '875_133');
+document.title = schlecht ? schlecht + ' Fehler' : 'Alle Tests OK';
+</script></body></html>
