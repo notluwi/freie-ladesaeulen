@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>Tests</title><body style="font:15px/1.6 sans-serif"><ol id="o"></ol>
 <script type="module">
-import { leseTarif, leseStation, ohneDoppelte, sicht, kartenPreis, alsWeg, preisStufe } from '../js/daten.js';
+import { leseTarif, leseStation, ohneDoppelte, sicht, kartenPreis, alsWeg, preisStufe, appleLink } from '../js/daten.js';
 import { felderIn } from '../js/api.js';
 import { setzeParkhaeuser, parkhausVon } from '../js/parkhaus.js';
 const o = document.querySelector('#o'); let schlecht = 0;
@@ -38,6 +38,7 @@ gleich('Parkhaus im Namen, Parkhausstraße nicht', ['Q-Park Spreekarree', 'Tiefg
 setzeParkhaeuser([[1, 5200000, 1300000, 100, 0, 0, 100, -100, 0]]);
 gleich('Parkhaus-Umriss: innen ja mit Gebühr, außen nein', [parkhausVon({ lat: 52.0005, lon: 13.0005 }), parkhausVon({ lat: 52.0015, lon: 13.0005 })], [{ gebuehr: 'ja', laut: 'osm' }, null]);
 gleich('Filter ohne Parkhaus', sicht(lv, { ...f, ohneParkhaus: true }, T, { gebuehr: null }), null);
+gleich('Apple: Eintrag mit Kennung, sonst Pin', [appleLink(lv, 'I12AB'), appleLink({ lat: 52, lon: 13, adresse: 'Weg 1', betreiber: 'X' })], ['https://maps.apple.com/place?place-id=I12AB', 'https://maps.apple.com/place?coordinate=52.000000%2C13.000000&name=Ladestation+Weg+1+%28X%29']);
 gleich('Kartenfelder: Mitte zuerst', felderIn({ sued: 52.46, nord: 52.6, west: 13.31, ost: 13.39 })[0], '875_133');
 document.title = schlecht ? schlecht + ' Fehler' : 'Alle Tests OK';
 </script></body></html>
