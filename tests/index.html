@@ -1,7 +1,8 @@
 <!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>Tests</title><body style="font:15px/1.6 sans-serif"><ol id="o"></ol>
 <script type="module">
-import { leseTarif, leseStation, ohneDoppelte, sicht, kartenPreis, alsWeg } from '../js/daten.js';
+import { leseTarif, leseStation, ohneDoppelte, sicht, kartenPreis, alsWeg, preisStufe } from '../js/daten.js';
 import { felderIn } from '../js/api.js';
+import { setzeParkhaeuser, parkhausVon } from '../js/parkhaus.js';
 const o = document.querySelector('#o'); let schlecht = 0;
 const gleich = (name, ist, soll) => { const ok = JSON.stringify(ist) === JSON.stringify(soll); if (!ok) schlecht++; o.insertAdjacentHTML('beforeend', `<li>${ok ? 'OK' : 'FEHLER'}: ${name}${ok ? '' : ` – ist ${JSON.stringify(ist)}, soll ${JSON.stringify(soll)}`}</li>`); };
 const E = (type, price, r, x = {}) => ({ price_components: [{ type, price, ...x }], restrictions: r });
@@ -28,6 +29,15 @@ gleich('Doppelte Punkte: direkte Quelle gewinnt', ohneDoppelte([doppelt, lv]).ma
 const fremd = leseStation(roh('3', 'datex2_chargecloud', [['DE*BSW*E1', 'AVAILABLE', 'IEC_62196_T2', 11000]], 'Berliner Stadtwerke GmbH'));
 gleich('Berliner Stadtwerke: PayPal ja, Karte nein', [fremd.paypal, sicht(fremd, { ...f, modus: 'karte' }, T)], [true, null]);
 gleich('Entfernung', [alsWeg(234), alsWeg(1540)], ['230 m', '1,5 km']);
+gleich('Preisstufen: AC, DC, Startgebühr, ohne Preis', [{ min: .49 }, { min: .5 }, { min: .65 }, { min: .59, dc: true }, { min: .65, dc: true }, { min: .85, dc: true }, { min: .6, start: 2 }, null].map(preisStufe), [1, 2, 3, 1, 2, 3, 3, 0]);
+const teuer = new Map([['t', { min: .79, max: .79, start: 0 }]]), nurSpontan = { ...f, modus: 'spontan' };
+gleich('Ohne teure blendet aus', [!!sicht(lv, nurSpontan, teuer), sicht(lv, { ...nurSpontan, ohneTeure: true }, teuer)], [true, null]);
+const gemischt = { ...lv, verbund: false, punkte: [{ ...lv.punkte[0], dc: false, tarife: ['t'] }, { ...lv.punkte[0], dc: true, tarife: ['t'] }] };
+gleich('AC und DC gleich teuer: DC-Grenze zählt', [sicht(gemischt, nurSpontan, teuer).preis.dc, sicht(gemischt, nurSpontan, teuer).teuer], [true, false]);
+gleich('Parkhaus im Namen, Parkhausstraße nicht', ['Q-Park Spreekarree', 'Tiefgarage Nord', 'Parkhausstr. 3', 'Parkplatz Süd'].map(name => leseStation({ ...roh('4', 'x', [['A', 'AVAILABLE', 'IEC_62196_T2', 11000]]), name }).parkhausName), [true, true, false, false]);
+setzeParkhaeuser([[1, 5200000, 1300000, 100, 0, 0, 100, -100, 0]]);
+gleich('Parkhaus-Umriss: innen ja mit Gebühr, außen nein', [parkhausVon({ lat: 52.0005, lon: 13.0005 }), parkhausVon({ lat: 52.0015, lon: 13.0005 })], [{ gebuehr: 'ja', laut: 'osm' }, null]);
+gleich('Filter ohne Parkhaus', sicht(lv, { ...f, ohneParkhaus: true }, T, { gebuehr: null }), null);
 gleich('Kartenfelder: Mitte zuerst', felderIn({ sued: 52.46, nord: 52.6, west: 13.31, ost: 13.39 })[0], '875_133');
 document.title = schlecht ? schlecht + ' Fehler' : 'Alle Tests OK';
 </script></body></html>
