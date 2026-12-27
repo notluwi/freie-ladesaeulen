@@ -10,6 +10,17 @@ export const KARTE = {
   blockDc: { proMin: 0.10, abMin: 60 },
 };
 
+/* Preisstufen € bis €€€ in €/kWh, Startgebühr auf 30 kWh umgelegt: ab dem ersten Wert €€, ab dem zweiten €€€ (teuer).
+   Abgeleitet aus den gemeldeten Preisen in Berlin und Nürnberg, Dezember 2026. */
+export const STUFEN = { ac: [0.5, 0.65], dc: [0.6, 0.85] };
+export function preisStufe(p) {
+  if (p?.min == null) return 0;
+  const k = cent(p.min + (p.start || 0) / 30), [mittel, teuer] = STUFEN[p.dc ? 'dc' : 'ac'];
+  return k >= teuer ? 3 : k >= mittel ? 2 : 1;
+}
+
+const PARKHAUS = /parkhaus(?!str)|parkgarage|tiefgarage|parkdeck|q-?park\b|contipark|apcoa/i;
+
 const STATUS = {
   AVAILABLE: 'frei',
   CHARGING: 'belegt', BLOCKED: 'belegt', RESERVED: 'belegt',
@@ -76,6 +87,7 @@ export function leseStation(l) {
     kontaktlos: koennen.has('CONTACTLESS_CARD_SUPPORT') || koennen.has('PED_TERMINAL'),
     kreditkarte: koennen.has('CREDIT_CARD_PAYABLE') || koennen.has('CHIP_CARD_SUPPORT') || koennen.has('DEBIT_CARD_PAYABLE'),
     paypal: /^Berliner Stadtwerke/i.test(betreiber), // laut berlinerstadtwerke.de: QR-Code, dann Kreditkarte oder PayPal
+    parkhausName: PARKHAUS.test([l.name, l.address, betreiber].join(' ')),
     punkte,
   };
 }
@@ -100,7 +112,8 @@ export function kartenPreis(s, p, tarif) {
 export const spontanPreis = (p, tarife) => p.tarife.map(id => tarife.get(id)).find(Boolean) || null;
 
 /* Sicht auf eine Station unter den gewählten Filtern; null heißt: passt nicht. */
-export function sicht(s, f, tarife) {
+export function sicht(s, f, tarife, parkhaus = null) {
+  if (f.ohneParkhaus && parkhaus) return null;
   const punkte = f.stecker.size ? s.punkte.filter(p => p.stecker.some(x => f.stecker.has(x))) : s.punkte;
   if (!punkte.length) return null;
   const spontan = s.kontaktlos || s.kreditkarte || s.paypal || punkte.some(p => p.tarife.length);
@@ -109,11 +122,15 @@ export function sicht(s, f, tarife) {
   const n = { frei: 0, belegt: 0, defekt: 0, unbekannt: 0 };
   punkte.forEach(p => n[p.status]++);
   if (f.nurFreie && !n.frei) return null;
-  const guenstigster = liste => liste.filter(x => x?.min != null).sort((a, b) => a.min - b.min)[0] || null;
-  const karte = guenstigster(punkte.map(p => kartenPreis(s, p, f.tarif)));
-  const adhoc = guenstigster(punkte.map(p => spontanPreis(p, tarife)));
+  // Bei gleichem Preis zählt der Schnelllader: 0,79 € sind für DC üblich, für AC teuer.
+  const guenstigster = liste => liste.filter(x => x?.min != null).sort((a, b) => a.min - b.min || !!b.dc - !!a.dc)[0] || null;
+  const mitArt = (p, preis) => preis && { ...preis, dc: p.dc };
+  const karte = guenstigster(punkte.map(p => mitArt(p, kartenPreis(s, p, f.tarif))));
+  const adhoc = guenstigster(punkte.map(p => mitArt(p, spontanPreis(p, tarife))));
   const preis = f.modus === 'karte' ? karte : f.modus === 'spontan' ? adhoc : guenstigster([karte, adhoc]);
-  return { s, punkte, n, karte, adhoc, preis, spontan, kw: Math.max(...punkte.map(p => p.kw)) };
+  const stufe = preisStufe(preis), teuer = stufe === 3;
+  if (f.ohneTeure && teuer) return null;
+  return { s, punkte, n, karte, adhoc, preis, stufe, teuer, parkhaus, spontan, kw: Math.max(...punkte.map(p => p.kw)) };
 }
 
 export function entfernung(a, b) {
