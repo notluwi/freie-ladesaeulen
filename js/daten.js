@@ -140,3 +140,8 @@ export function entfernung(a, b) {
 export const alsWeg = m => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toLocaleString('de-DE', { maximumFractionDigits: m < 9500 ? 1 : 0 })} km`);
 export const alsZahl = x => x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const alsPreis = p => (p.min === p.max ? alsZahl(p.min) : `${alsZahl(p.min)}–${alsZahl(p.max)}`);
+
+/* Kennt Apple die Station (Place ID), öffnet sich ihr eigener Eintrag. Sonst ein benannter Pin an der exakten Position:
+   Ein Ziel nur aus Koordinaten oder Adresse zieht Apple auf die Hausnummer. */
+export const appleLink = (s, ort) => `https://maps.apple.com/place?${new URLSearchParams(ort ? { 'place-id': ort }
+  : { coordinate: `${s.lat.toFixed(6)},${s.lon.toFixed(6)}`, name: `Ladestation ${s.adresse} (${s.betreiber})` })}`;

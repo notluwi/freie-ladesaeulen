@@ -1,4 +1,4 @@
-import { KARTE, STUFEN, STECKER_NAME, sicht, ohneDoppelte, kartenPreis, spontanPreis, entfernung, alsWeg, alsZahl, alsPreis, preisStufe } from './daten.js';
+import { KARTE, STUFEN, STECKER_NAME, sicht, ohneDoppelte, kartenPreis, spontanPreis, entfernung, alsWeg, alsZahl, alsPreis, preisStufe, appleLink } from './daten.js';
 import { felderIn, ladeFelder, aktualisiere, ladeStation, alleStationen, istGeladen, standVon, tarife, ladeTarife, sucheOrt } from './api.js';
 import { ringBild, ringSvg } from './ring.js';
 import { parkhausVon, ladeParkhaeuser } from './parkhaus.js';
@@ -221,9 +221,6 @@ function preisBlock(titel, zeichen, preise, punkte, tipp, stufe) {
     ${tipp ? `<p class="tipp">${tipp}</p>` : ''}${start ? `<p>plus ${alsZahl(start)} € je Ladevorgang</p>` : ''}${zeit ? `<p>plus ${alsZahl(zeit)} € je Minute</p>` : ''}</div>`;
 }
 
-/* Benannter Pin an der exakten Position. Ein Ziel nur aus Koordinaten oder Adresse zieht Apple auf die Hausnummer. */
-const karteLink = s => `https://maps.apple.com/place?${new URLSearchParams({ coordinate: `${s.lat.toFixed(6)},${s.lon.toFixed(6)}`, name: `Ladestation ${s.adresse} (${s.betreiber})` })}`;
-
 function malStation() {
   // Auch wenn die Station inzwischen nicht mehr zum Filter passt (z. B. gerade belegt), bleibt sie offen.
   let v = sichten.get(offen);
@@ -251,7 +248,7 @@ function malStation() {
       <div class="lage">${zahlring(v, 84, 10)}<div><strong>${titel}</strong><span class="leise">${neben || (n.defekt === gesamt ? 'Hier kannst du gerade nicht laden' : `${mehr(gesamt, 'Ladepunkt', 'Ladepunkte')}${roh}`)}</span></div></div>
       <div class="preise">${bloecke.join('')}</div>
       ${v.parkhaus ? `<p class="parkhaus">${PSCHILD}<span><strong>Im Parkhaus</strong>${{ ja: 'Parken kostet hier laut OpenStreetMap extra.', nein: 'Parken ist hier laut OpenStreetMap kostenlos.' }[v.parkhaus.gebuehr] || 'Zum Laden können Parkgebühren dazukommen.'}</span></p>` : ''}
-      <a class="route" href="${esc(karteLink(s))}" target="_blank" rel="noopener">In Apple Karten öffnen</a>
+      <a class="route" href="${esc(appleLink(s, appleOrte[s.id]))}" target="_blank" rel="noopener">In Apple Karten öffnen</a>
       <h3>Ladepunkte</h3>
       <ul class="punkte">${punkte.map((p, i) => {
         const w = p.status === 'unbekannt' ? 'Unbekannt' : p.status[0].toUpperCase() + p.status.slice(1);
@@ -375,6 +372,7 @@ async function suche() {
   treffer.hidden = false;
 }
 function geheZu(o) {
+  bewegt = true;
   schliesseTreffer(); feld.value = o.titel; feld.blur(); if (offen) zeigeListe(); setzeBlatt('mittel');
   karte.flyTo({ center: [o.lon, o.lat], zoom: o.weit ? 12.5 : 14.5, padding: rand(), duration: 1200 });
 }
@@ -385,24 +383,50 @@ $('#oben').addEventListener('keydown', e => { if (e.key === 'Escape') { schliess
 treffer.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) geheZu(orte[b.dataset.i]); });
 
 /* ---------- Standort ---------- */
-let punktIch;
-function orteMich(leiseVersuch) {
-  if (!isSecureContext || !navigator.geolocation) { if (!leiseVersuch) hinweis('Der Standort braucht eine sichere Verbindung (https)'); return; }
-  const b = $('#standort'); b.classList.add('sucht');
-  navigator.geolocation.getCurrentPosition(({ coords: c }) => {
-    b.classList.remove('sucht'); b.classList.add('an'); ich = { lat: c.latitude, lon: c.longitude };
-    if (!punktIch) { const el = document.createElement('div'); el.className = 'ich'; punktIch = new maplibregl.Marker({ element: el }).setLngLat([ich.lon, ich.lat]).addTo(karte); }
-    punktIch.setLngLat([ich.lon, ich.lat]);
-    if (offen) zeigeListe();
-    karte.flyTo({ center: [ich.lon, ich.lat], zoom: 14.2, padding: rand(), duration: 900 });
-  }, f => { b.classList.remove('sucht'); if (!leiseVersuch) hinweis(f.code === 1 ? 'Standort ist nicht freigegeben. Erlaube ihn in den iPhone-Einstellungen.' : 'Standort nicht gefunden'); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60e3 });
+let punktIch, bewegt = false;
+karte.on('movestart', e => { if (e.originalEvent) bewegt = true; }); // von Hand verschoben: nicht mehr wegspringen
+function zeigeMich({ coords: c }) {
+  $('#standort').classList.add('an'); ich = { lat: c.latitude, lon: c.longitude };
+  if (!punktIch) { const el = document.createElement('div'); el.className = 'ich'; punktIch = new maplibregl.Marker({ element: el }).setLngLat([ich.lon, ich.lat]).addTo(karte); }
+  punktIch.setLngLat([ich.lon, ich.lat]);
 }
-$('#standort').addEventListener('click', () => orteMich());
-navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') orteMich(true); }).catch(() => {});
+const ortZiel = () => ({ center: [ich.lon, ich.lat], zoom: 14.2, padding: rand() });
+function orteMich() {
+  if (!isSecureContext || !navigator.geolocation) return hinweis('Der Standort braucht eine sichere Verbindung (https)');
+  const b = $('#standort'); b.classList.add('sucht');
+  navigator.geolocation.getCurrentPosition(p => {
+    b.classList.remove('sucht'); zeigeMich(p);
+    if (offen) zeigeListe();
+    karte.flyTo({ ...ortZiel(), duration: 900 });
+  }, f => { b.classList.remove('sucht'); hinweis(f.code === 1 ? 'Standort ist nicht freigegeben. Erlaube ihn in den iPhone-Einstellungen.' : 'Standort nicht gefunden'); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60e3 });
+}
+$('#standort').addEventListener('click', orteMich);
+
+/* Start am eigenen Standort: erst die schnelle, grobe Position, danach genauer nur der Punkt.
+   Ohne Standort bleibt der letzte Ausschnitt, und zwar ohne Meldung. Wer schon sucht oder schiebt, wird nicht weggeholt. */
+function starteHier() {
+  bewegt = false;
+  const b = $('#standort'), ohne = () => { b.classList.remove('sucht'); clearTimeout(warteLaden); laden(); };
+  if (!isSecureContext || !navigator.geolocation) return ohne();
+  b.classList.add('sucht'); clearTimeout(warteLaden); warteLaden = setTimeout(laden, 1500); // nicht erst den alten Ort laden
+  navigator.geolocation.getCurrentPosition(p => {
+    b.classList.remove('sucht'); zeigeMich(p);
+    if (bewegt || offen || document.activeElement === feld) zeichne(); else karte.jumpTo(ortZiel());
+    navigator.geolocation.getCurrentPosition(q => { zeigeMich(q); zeichne(); }, () => {}, { enableHighAccuracy: true, timeout: 15000 });
+  }, ohne, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60e3 });
+}
+// iOS lässt die App im Hintergrund stehen: nach einer halben Stunde zählt das Öffnen wieder als Start
+let seitWeg = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) seitWeg = Date.now();
+  else if (seitWeg && Date.now() - seitWeg > 30 * 60e3) { if (offen) zeigeListe(); starteHier(); }
+});
 
 /* ---------- Start ---------- */
-setzeBlatt('mittel'); filterZeigen(true); laden(); // wartet nicht auf das Kartenbild
+setzeBlatt('mittel'); filterZeigen(true); zeichne(); starteHier(); // wartet nicht auf das Kartenbild
 document.fonts?.ready.then(() => filterZeigen(true));
+let appleOrte = {};
+fetch('daten/apple.json').then(a => a.json()).then(o => { appleOrte = o; if (offen) malStation(); }).catch(() => {}); // ohne Tabelle öffnet Apple einen Pin
 ladeParkhaeuser().then(zeichneBald).catch(() => {}); // ohne die Umrisse zählt nur der Name
 ladeTarife(zeichneBald).catch(() => hinweis('Preise konnten nicht vollständig geladen werden'));
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
