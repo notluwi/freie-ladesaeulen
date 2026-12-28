@@ -20,8 +20,9 @@ Fürs iPhone muss der Ordner unter einer https-Adresse liegen (z. B. GitHub Page
 | Parkhäuser | Name oder Betreiber der Station, sonst Umriss aus OpenStreetMap in `daten/parkhaeuser.json` | von Hand: `python3 werkzeuge/parkhaeuser.py`, Stand 27. Dezember 2026 |
 | Karte, Ortssuche | OpenFreeMap, Photon | |
 
-- Verbund-Stationen erkennt die App an der Kennung `DE*LVP`. Betreibt ein Partner Säulen unter eigener Kennung, erscheinen sie nicht unter „Meine Karte“.
-- Stationen ohne Live-Meldung (nur im Register der Bundesnetzagentur) sind ausgeblendet.
+- Verbund-Stationen erkennt die App an den Kennungen `DE*LVP` und `DE*MNV` (Mainova).
+- Roaming: Mit Partner-Tarif zählen auch die Betreiber aus `ROAMING` in `js/daten.js` zu „Meine Karte“, abgelesen aus der LVPlus-App in Schwerin (WEMAG, Contipark, Qwello, Dezember 2026). Bei Qwello sind 0,65 €/kWh und die Blockiergebühr dort bestätigt. Eine amtliche Liste gibt es nicht.
+- Stationen ohne Live-Meldung kommen aus dem Register der Bundesnetzagentur und tragen ein Fragezeichen. Liegt eine Live-Station näher als 30 m (selber Betreiber: 100 m), gilt der Registereintrag als doppelt.
 - Netto gemeldete Preise werden in brutto umgerechnet. Meldet eine Quelle nicht, ob netto oder brutto, gilt der Preis als brutto.
 - Preisstufen: €€ ab 0,50 € je kWh (AC) oder 0,60 € (DC), €€€ ab 0,65 € oder 0,85 €, Startgebühr auf 30 kWh umgelegt. Die Grenzen stehen als `STUFEN` in `js/daten.js`.
 - Die Parkhaus-Kennzeichnung ist nicht vollständig: Tiefgaragen ohne passenden Namen fehlen, und Säulen direkt an der Hauswand können falsch zugeordnet sein.
