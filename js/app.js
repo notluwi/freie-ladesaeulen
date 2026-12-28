@@ -16,7 +16,8 @@ const gemerkt = erinnere('filter', {});
 const filter = {
   modus: ['alle', 'karte', 'spontan'].includes(gemerkt.modus) ? gemerkt.modus : 'alle',
   stecker: new Set(gemerkt.stecker || []), nurFreie: !!gemerkt.nurFreie, ohneTeure: !!gemerkt.ohneTeure, ohneParkhaus: !!gemerkt.ohneParkhaus,
-  tarif: KARTE[gemerkt.tarif]?.name ? gemerkt.tarif : 'standard',
+  // Voreinstellung Partner-Tarif. Vor Fassung 2 stand hier „standard“, ohne dass es jemand gewählt hatte: einmal umstellen.
+  tarif: gemerkt.fassung >= 2 && KARTE[gemerkt.tarif]?.name ? gemerkt.tarif : 'partner',
 };
 const SCHALTER = ['nurFreie', 'ohneTeure', 'ohneParkhaus'];
 const SORTIERUNGEN = { nah: 'Nächste zuerst', guenstig: 'Günstigste zuerst', teuer: 'Teuerste zuerst' };
@@ -328,7 +329,7 @@ function filterZeigen(sofort) {
   document.querySelectorAll('[data-stecker]').forEach(b => b.setAttribute('aria-pressed', filter.stecker.has(b.dataset.stecker)));
   const k = KARTE[filter.tarif];
   $('#tarif-text').textContent = `${alsZahl(k.ac)} €/kWh an AC-Säulen, ${alsZahl(k.dc)} €/kWh an DC-Säulen über 50 kW. ${filter.tarif === 'partner' ? `Außerhalb des Verbunds ${alsZahl(k.roamingAc)} € und ${alsZahl(k.roamingDc)} €. Gilt für Stromkunden der Partner-Stadtwerke mit Code in der App.` : 'Gilt nur an Säulen des Verbunds.'} Preise vom ${KARTE.stand}.`;
-  merke('filter', { ...filter, stecker: [...filter.stecker] });
+  merke('filter', { ...filter, fassung: 2, stecker: [...filter.stecker] });
 }
 function leisteVerbinden(leiste, setze) {
   leiste.addEventListener('click', e => { const b = e.target.closest('button'); if (b) setze(b.dataset.wert); });
