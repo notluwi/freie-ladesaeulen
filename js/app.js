@@ -42,7 +42,7 @@ function ebenen() {
   // Gruppen: Anteile auf 24 Stufen gerundet, damit wenige Bilder reichen
   const gesamt = ['+', ['get', 'frei'], ['get', 'belegt'], ['get', 'defekt'], ['get', 'unbekannt']];
   const stufe = k => ['case', ['==', ['get', k], 0], 0, ['max', 1, ['round', ['/', ['*', 24, ['get', k]], gesamt]]]];
-  const zahl = ['case', ['all', ['==', ['get', 'frei'], 0], ['==', ['get', 'belegt'], 0], ['>', ['get', 'defekt'], 0]], '!', ['to-string', ['get', 'frei']]];
+  const zahl = ['case', ['all', ['==', ['get', 'frei'], 0], ['==', ['get', 'belegt'], 0], ['>', ['get', 'defekt'], 0]], '!', ['==', ['+', ['get', 'frei'], ['get', 'belegt'], ['get', 'defekt']], 0], '?', ['to-string', ['get', 'frei']]];
   const schrift = ['Noto Sans Bold'], hell = d ? '#f3f3f5' : '#17171a';
   karte.addLayer({
     id: 'gruppen', type: 'symbol', source: 'st', filter: ['has', 'point_count'],
@@ -135,7 +135,7 @@ function zeichne() {
   for (const s of ohneDoppelte(alleStationen())) { const v = sicht(s, filter, tarife, parkhausVon(s)); if (v) sichten.set(s.id, v); }
   punkteJetzt = { type: 'FeatureCollection', features: [...sichten.values()].map(v => ({
     type: 'Feature', geometry: { type: 'Point', coordinates: [v.s.lon, v.s.lat] },
-    properties: { id: v.s.id, ...v.n, verbund: v.s.verbund ? 1 : 0, parkhaus: v.parkhaus ? 1 : 0, teuer: v.teuer ? 1 : 0, von: v.preis?.min ?? 99, bis: v.preis?.min ?? 0, preis: v.preis ? (v.preis.min < v.preis.max ? 'ab ' : '') + alsZahl(v.preis.min) + ' €' : '' },
+    properties: { id: v.s.id, ...v.n, verbund: v.mitKarte ? 1 : 0, parkhaus: v.parkhaus ? 1 : 0, teuer: v.teuer ? 1 : 0, von: v.preis?.min ?? 99, bis: v.preis?.min ?? 0, preis: v.preis ? (v.preis.min < v.preis.max ? 'ab ' : '') + alsZahl(v.preis.min) + ' €' : '' },
   })) };
   karte.getSource('st')?.setData(punkteJetzt);
   zeichneListe();
@@ -156,7 +156,7 @@ function zeichneListe() {
 
   meldung(zuWeit ? 'Für Live-Daten näher heranzoomen' : ladefehler ? 'Live-Daten nicht erreichbar' : '', !zuWeit && ladefehler);
   const skelett = !da.length && fehlt && !ladefehler && !zuWeit;
-  $('#titel').textContent = zuWeit ? 'Ladestationen' : skelett ? 'Suche Ladestationen' : !da.length ? (ladefehler ? 'Keine Verbindung' : 'Keine Station gefunden') : !frei ? 'Gerade nichts frei' : `${mehr(frei, 'Platz', 'Plätze')} frei`;
+  $('#titel').textContent = zuWeit ? 'Ladestationen' : skelett ? 'Suche Ladestationen' : !da.length ? (ladefehler ? 'Keine Verbindung' : 'Keine Station gefunden') : !frei ? (da.some(v => v.n.unbekannt) ? 'Kein freier Platz gemeldet' : 'Gerade nichts frei') : `${mehr(frei, 'Platz', 'Plätze')} frei`;
   $('#untertitel').textContent = zuWeit ? 'Zoome auf eine Stadt oder suche einen Ort' : skelett ? 'Live-Status wird geladen' : ladefehler && !da.length ? 'Live-Daten fehlen für diesen Ausschnitt' : `${mehr(da.length, 'Station', 'Stationen')} im Kartenausschnitt${laedt && fehlt ? ', lädt weiter' : ''}`;
   const stand = standVon(k);
   $('#stand').textContent = stand && !zuWeit ? `Stand ${uhr(stand)} Uhr` : '';
@@ -165,20 +165,20 @@ function zeichneListe() {
   if (skelett) { $('#liste').innerHTML = '<li class="platz"><i></i><i></i></li>'.repeat(5); return; }
   if (!da.length) {
     const gefiltert = filter.modus !== 'alle' || filter.stecker.size || SCHALTER.some(k => filter[k]);
-    $('#liste').innerHTML = zuWeit ? '' : `<li class="leer">${ringSvg({ frei: 0, belegt: 0, defekt: 0, unbekannt: 4 }, 64, 9)}<p>${ladefehler ? 'Die Stationen konnten nicht geladen werden.' : filter.modus === 'karte' ? 'Hier gibt es keine Säule von Ladeverbund+.' : 'Hier passt keine Station.'}</p>${gefiltert && !ladefehler ? '<button class="zweit" data-alles>Alle Stationen zeigen</button>' : ''}</li>`;
+    $('#liste').innerHTML = zuWeit ? '' : `<li class="leer">${ringSvg({ frei: 0, belegt: 0, defekt: 0, unbekannt: 4 }, 64, 9)}<p>${ladefehler ? 'Die Stationen konnten nicht geladen werden.' : filter.modus === 'karte' ? (filter.tarif === 'partner' ? 'Hier ist keine Säule bekannt, an der deine Karte gilt.' : 'Hier gibt es keine Säule von Ladeverbund+. Mit dem Partner-Tarif gilt die Karte auch bei anderen Betreibern. Den Tarif stellst du oben neben der Suche ein.') : 'Hier passt keine Station.'}</p>${gefiltert && !ladefehler ? '<button class="zweit" data-alles>Alle Stationen zeigen</button>' : ''}</li>`;
     return;
   }
   $('#liste').innerHTML = da.slice(0, 40).map(v => `<li><button data-id="${esc(v.s.id)}">
     ${zahlring(v, 44, 11)}
     <span class="zeile"><strong>${esc(v.s.adresse)}</strong><span>${v.parkhaus ? PSCHILD : ''}${euro(v.stufe)}${alsWeg(v.weg)}, ${v.kw} kW, ${esc(v.s.betreiber)}</span></span>
-    <span class="betrag">${v.preis ? `<b>${v.preis.min < v.preis.max ? 'ab ' : ''}${alsZahl(v.preis.min)} €</b><small>${v.preis === v.karte ? 'mit Karte' : 'ohne Karte'}</small>${v.preis.start ? `<small>+ ${alsZahl(v.preis.start)} € Start</small>` : ''}` : '<small>Preis fehlt</small>'}</span>
+    <span class="betrag">${v.preis ? `<b>${v.preis.min < v.preis.max ? 'ab ' : ''}${alsZahl(v.preis.min)} €</b><small>${v.preis !== v.karte ? 'ohne Karte' : v.s.verbund ? 'mit Karte' : 'mit Roaming'}</small>${v.preis.start ? `<small>+ ${alsZahl(v.preis.start)} € Start</small>` : ''}` : '<small>Preis fehlt</small>'}</span>
   </button></li>`).join('');
 }
 /* € bis €€€ wie bei Restaurants: gefüllte Zeichen zeigen die Preisstufe */
 const euro = n => (n ? `<span class="euro" role="img" aria-label="${['günstig', 'mittlerer Preis', 'teuer'][n - 1]}">${'€'.repeat(n)}<i>${'€'.repeat(3 - n)}</i></span>` : '');
 const PSCHILD = '<i class="pschild" role="img" aria-label="Im Parkhaus">P</i>';
 const satz = n => (n.frei ? `${n.frei} frei` : n.belegt ? 'belegt' : n.defekt ? 'defekt' : 'Status unbekannt');
-const zahlring = (v, g, d) => `<span class="zahlring" role="img" aria-label="${satz(v.n)}${v.s.verbund ? ', Ladeverbund+' : ''}">${ringSvg(v.n, g, d)}<b>${!v.n.frei && !v.n.belegt && v.n.defekt ? '!' : v.n.frei}</b>${v.s.verbund ? `<i class="kartenmarke">${icon('karte')}</i>` : ''}</span>`;
+const zahlring = (v, g, d) => `<span class="zahlring" role="img" aria-label="${satz(v.n)}${v.s.verbund ? ', Ladeverbund+' : v.mitKarte ? ', Karte gilt vermutlich' : ''}">${ringSvg(v.n, g, d)}<b>${v.n.frei || v.n.belegt ? v.n.frei : v.n.defekt ? '!' : '?'}</b>${v.mitKarte ? `<i class="kartenmarke">${icon('karte')}</i>` : ''}</span>`;
 
 $('#liste').addEventListener('click', e => {
   if (e.target.closest('[data-alles]')) { filter.modus = 'alle'; filter.stecker.clear(); SCHALTER.forEach(k => { filter[k] = false; }); filterZeigen(); zeichne(); return; }
@@ -231,12 +231,12 @@ function malStation() {
   const a = v.karte?.min, b = v.adhoc?.min, diff = a != null && b != null ? Math.round((b - a) * 100) : 0;
   const cent = x => `${mehr(Math.abs(x), 'Cent', 'Cent')} günstiger`;
   const bloecke = [];
-  if (s.verbund) bloecke.push(preisBlock('Mit deiner Karte', icon('karte'), mitKarte, punkte, diff > 0 && cent(diff), preisStufe(v.karte)));
+  if (v.mitKarte) bloecke.push(preisBlock(s.verbund ? 'Mit deiner Karte' : 'Mit Karte, vermutlich', icon('karte'), mitKarte, punkte, diff > 0 && cent(diff), preisStufe(v.karte)));
   if (v.spontan || !s.verbund) bloecke.push(preisBlock('Ohne Karte', '', ohne, punkte, diff < 0 && cent(diff), preisStufe(v.adhoc)));
 
   const zahlung = [s.kontaktlos && 'Kontaktlos am Terminal, auch mit Apple Pay', s.paypal ? 'QR-Code an der Säule scannen, dann Kreditkarte oder PayPal' : s.kreditkarte && 'Kreditkarte'].filter(Boolean);
   const block = l => [...new Set(l.filter(p => p?.block).map(p => gebuehr(p.block)))].join('; ');
-  const bk = s.verbund && block(mitKarte), bo = block(ohne), roaming = !s.verbund && filter.tarif === 'partner';
+  const bk = v.mitKarte && block(mitKarte), bo = block(ohne), roaming = !s.verbund && filter.tarif === 'partner', preisDort = alsZahl(punkte.some(p => p.dc) ? KARTE.partner.roamingDc : KARTE.partner.roamingAc);
   const roh = gesamt < s.punkte.length ? ' passend zum Filter' : '';
   const titel = n.frei ? `${n.frei} von ${gesamt} frei` : n.belegt ? 'Alles belegt' : n.defekt === gesamt ? 'Defekt' : n.defekt ? 'Nichts frei' : 'Status unbekannt';
   const neben = [n.frei && n.belegt && `${n.belegt} belegt`, n.defekt && n.defekt < gesamt && `${n.defekt} defekt`].filter(Boolean).join(', ');
@@ -262,11 +262,11 @@ function malStation() {
         ${v.spontan ? `<dt>Ohne Karte</dt><dd>${zahlung.join('<br>') || 'Zahlart nicht gemeldet, meist QR-Code an der Säule'}</dd>` : ''}
         ${bk ? `<dt>Blockiergebühr mit Karte</dt><dd>${bk}${bk.includes('ab 4 Stunden') ? ', nicht von 20 bis 8 Uhr' : ''}</dd>` : ''}
         ${bo ? `<dt>Blockiergebühr${s.verbund ? ' ohne Karte' : ''}</dt><dd>${bo}</dd>` : ''}
-        ${roaming ? `<dt>Partner-Tarif</dt><dd>${alsZahl(punkte.some(p => p.dc) ? KARTE.partner.roamingDc : KARTE.partner.roamingAc)} €/kWh, falls die Säule am Roaming teilnimmt. Das melden die Betreiber nicht, prüfe es in der LVPlus-App.</dd>` : ''}
+        ${roaming ? `<dt>Partner-Tarif</dt><dd>${s.roaming ? 'Säulen dieses Betreibers stehen in der LVPlus-App. Prüfe dort vor dem Laden, ob diese dabei ist und was sie kostet.' : `${preisDort} €/kWh, falls die Säule am Roaming teilnimmt. Das melden die Betreiber nicht, prüfe es in der LVPlus-App.`}</dd>` : ''}
         ${s.immerOffen ? '<dt>Geöffnet</dt><dd>Rund um die Uhr</dd>' : ''}
         <dt>Adresse</dt><dd>${esc(s.adresse)}<br>${esc(s.ort)}</dd>
       </dl>
-      <p class="fuss leise">Status und Preise wie vom Betreiber gemeldet. Es gilt der Preis an der Säule.</p>
+      <p class="fuss leise">${s.register ? 'Eintrag aus dem Register der Bundesnetzagentur. Ob die Säule frei ist, fehlt in unserer Datenquelle.' : 'Status und Preise wie vom Betreiber gemeldet.'} Es gilt der Preis an der Säule.</p>
     </div>`;
   $('#detail .rolle').scrollTop = rollt;
   if (fokus) $(`#detail .${fokus.split(' ')[0]}`)?.focus({ preventScroll: true });
@@ -350,9 +350,9 @@ $('#filter').addEventListener('click', e => {
 const dialog = $('#einstellungen');
 $('#einstellungen-auf').addEventListener('click', () => { dialog.showModal(); waehle($('#tarif'), filter.tarif, true); });
 dialog.addEventListener('click', e => { if (e.target === dialog || e.target.closest('[data-zu]')) dialog.close(); });
-const muster = (n, verbund, text) => `<dt>${zahlring({ n: { frei: 0, belegt: 0, defekt: 0, unbekannt: 0, ...n }, s: { verbund } }, 44, 11)}</dt><dd>${text}</dd>`;
+const muster = (n, verbund, text) => `<dt>${zahlring({ n: { frei: 0, belegt: 0, defekt: 0, unbekannt: 0, ...n }, mitKarte: verbund, s: { verbund } }, 44, 11)}</dt><dd>${text}</dd>`;
 $('#legende').innerHTML = muster({ frei: 2, belegt: 1 }, false, 'Jedes Segment ist ein Ladepunkt: Grün ist frei, Grau ist belegt. Die Zahl zeigt die freien Plätze.')
-  + muster({ frei: 1, belegt: 1 }, true, 'Kartensymbol: Die Station gehört zum Ladeverbund, deine Karte gilt.') + muster({ defekt: 2 }, false, 'Rot mit Ausrufezeichen: defekt oder außer Betrieb.')
+  + muster({ frei: 1, belegt: 1 }, true, 'Kartensymbol: Deine Karte gilt. Mit Partner-Tarif auch an fremden Säulen, dort nur vermutlich.') + muster({ unbekannt: 2 }, false, 'Fragezeichen: Die Säule gibt es, aber ihr Live-Status fehlt in unserer Datenquelle.') + muster({ defekt: 2 }, false, 'Rot mit Ausrufezeichen: defekt oder außer Betrieb.')
   + `<dt>${euro(3)}</dt><dd>Teuer: ab ${alsZahl(STUFEN.ac[1])} € je kWh an AC-Säulen, ab ${alsZahl(STUFEN.dc[1])} € an DC-Säulen, Startgebühr eingerechnet. Auf der Karte steht nur diese Stufe am Marker, bei Gruppen, wenn mindestens die Hälfte teuer ist.</dd>`
   + `<dt>${euro(1)}</dt><dd>Günstig: unter ${alsZahl(STUFEN.ac[0])} € an AC-Säulen, unter ${alsZahl(STUFEN.dc[0])} € an DC-Säulen. Dazwischen stehen zwei Zeichen.</dd>`
   + `<dt>${PSCHILD}</dt><dd>Im Parkhaus, es können Parkgebühren dazukommen. Nicht jedes Parkhaus ist erfasst.</dd>`;

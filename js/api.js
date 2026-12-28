@@ -1,5 +1,5 @@
 // Datenzugriff: MobiData BW (Stationen, Status, Preise) und Photon (Ortssuche). Beides offen, ohne Schlüssel.
-import { leseStation, leseTarif } from './daten.js';
+import { leseStation, leseTarif, REGISTER } from './daten.js';
 
 const BASIS = 'https://api.mobidata-bw.de/ocpdb/api/public/ocpi/3.0';
 const QUELLEN = ['chargecloud', 'ecomovement', 'enbw', 'tesla', 'wirelane', 'ewe', 'e_clearing_net', 'smatrics', 'eulektro', 'inergia', 'midorion', 'taubert'].map(q => 'datex2_' + q);
@@ -7,6 +7,7 @@ const SEITE = 499;            // ab 500 drosselt die Schnittstelle
 const GLEICHZEITIG = 4;
 const FELD = { lat: 0.06, lon: 0.1 };
 const FRISCH = 10 * 60e3;     // danach wird ein Kartenfeld ganz neu geladen
+const REGISTER_FRISCH = 24 * 3600e3; // das Register ändert sich nur alle paar Wochen
 const TARIF_FRISCH = 12 * 3600e3;
 
 let laufend = 0;
@@ -49,12 +50,24 @@ export function felderIn({ sued, nord, west, ost }) {
   return aus.sort((a, b) => Math.hypot(a[0] - my, a[1] - mx) - Math.hypot(b[0] - my, b[1] - mx)).map(([y, x]) => `${y}_${x}`);
 }
 
+/* Säulen ohne Live-Meldung kommen nach den Live-Daten dazu. Klappt das nicht, bleibt es bei den Live-Säulen. */
+async function ladeRegister(k, f, gesehen) {
+  if (f.registerLauf || Date.now() - (f.registerZeit || 0) < REGISTER_FRISCH) return;
+  f.registerLauf = true;
+  const { y, x } = orte(k);
+  try {
+    const roh = await alleSeiten(`/locations?source_uid=${REGISTER}&${kasten(y, y + 1, x, x + 1)}`);
+    f.register = roh.map(leseStation).filter(s => s.lat && s.punkte.length && feldVon(s) === k);
+    f.registerZeit = Date.now(); gesehen();
+  } catch { /* beim nächsten Laden wieder */ } finally { f.registerLauf = false; }
+}
+
 /* Lädt fehlende Felder, die Mitte zuerst. gesehen() läuft nach jedem fertigen Feld. */
 export async function ladeFelder(schluessel, gesehen) {
   const fehler = [];
   await Promise.all(schluessel.map(async k => {
     let f = felder.get(k);
-    if (f && !f.lauf && Date.now() - f.zeit < FRISCH) return;
+    if (f && !f.lauf && Date.now() - f.zeit < FRISCH) { ladeRegister(k, f, gesehen); return; }
     if (!f) felder.set(k, f = { zeit: 0, stationen: new Map(), lauf: null });
     f.lauf ||= (async () => {
       const zeit = Date.now(), { y, x } = orte(k);
@@ -62,7 +75,7 @@ export async function ladeFelder(schluessel, gesehen) {
       f.stationen = new Map(roh.map(leseStation).filter(s => s.lat && s.punkte.length && feldVon(s) === k).map(s => [s.id, s]));
       f.zeit = f.live = zeit;
     })().finally(() => { f.lauf = null; });
-    try { await f.lauf; gesehen(); } catch (e) { fehler.push(e); if (!f.zeit) felder.delete(k); }
+    try { await f.lauf; gesehen(); ladeRegister(k, f, gesehen); } catch (e) { fehler.push(e); if (!f.zeit) felder.delete(k); }
   }));
   if (fehler.length) throw fehler[0];
 }
@@ -80,10 +93,10 @@ export async function aktualisiere(schluessel) {
 
 export async function ladeStation(id) {
   const s = leseStation(await hole('/locations/' + encodeURIComponent(id)));
-  felder.get(feldVon(s))?.stationen.set(s.id, s);
+  if (!s.register) felder.get(feldVon(s))?.stationen.set(s.id, s);
   return s;
 }
-export const alleStationen = () => [...felder.values()].flatMap(f => [...f.stationen.values()]);
+export const alleStationen = () => [...felder.values()].flatMap(f => [...f.stationen.values(), ...(f.register || [])]);
 export const istGeladen = k => !!felder.get(k)?.zeit;
 export const standVon = schluessel => { const z = schluessel.map(k => felder.get(k)?.live).filter(Boolean); return z.length ? Math.min(...z) : null; };
 
