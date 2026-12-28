@@ -39,6 +39,14 @@ setzeParkhaeuser([[1, 5200000, 1300000, 100, 0, 0, 100, -100, 0]]);
 gleich('Parkhaus-Umriss: innen ja mit Gebühr, außen nein', [parkhausVon({ lat: 52.0005, lon: 13.0005 }), parkhausVon({ lat: 52.0015, lon: 13.0005 })], [{ gebuehr: 'ja', laut: 'osm' }, null]);
 gleich('Filter ohne Parkhaus', sicht(lv, { ...f, ohneParkhaus: true }, T, { gebuehr: null }), null);
 gleich('Apple: Eintrag mit Kennung, sonst Pin', [appleLink(lv, 'I12AB'), appleLink({ lat: 52, lon: 13, adresse: 'Weg 1', betreiber: 'X' })], ['https://maps.apple.com/place?place-id=I12AB', 'https://maps.apple.com/place?coordinate=52.000000%2C13.000000&name=Ladestation+Weg+1+%28X%29']);
+const wemag = leseStation(roh('5', 'bnetza_api', [['BNETZA*1*1', 'STATIC', 'IEC_62196_T2', 22000]], 'WEMAG AG')), partner = { ...f, modus: 'karte', tarif: 'partner' };
+gleich('Roaming nur mit Partner-Tarif', [sicht(wemag, { ...f, modus: 'karte' }, T), sicht(wemag, partner, T).preis.min, sicht(fremd, partner, T)], [null, .65, null]);
+const qwello = leseStation(roh('7', 'bnetza_api', [['DEQRME1', 'STATIC', 'IEC_62196_T2', 22000]], 'Qwello Deutschland GmbH'));
+gleich('Qwello mit Karte wie in der LVPlus-App', (({ min, start, block }) => [min, start, block])(sicht(qwello, partner, T).preis), [.65, 0, { proMin: .1, abMin: 240 }]);
+gleich('Register: Status unbekannt', sicht(wemag, f, T).n, { frei: 0, belegt: 0, defekt: 0, unbekannt: 1 });
+gleich('Mainova gehört zum Verbund', leseStation(roh('6', 'x', [['DE*MNV*E1', 'AVAILABLE', 'IEC_62196_T2', 11000]])).verbund, true);
+const beiLive = (m, betreiber) => ohneDoppelte([{ ...wemag, lat: 52 + m / 111195 }, { ...fremd, betreiber }]).length;
+gleich('Register doppelt: 30 m, selber Betreiber 100 m', [beiLive(20, 'X'), beiLive(50, 'X'), beiLive(90, 'WEMAG'), beiLive(130, 'WEMAG')], [1, 2, 1, 2]);
 gleich('Kartenfelder: Mitte zuerst', felderIn({ sued: 52.46, nord: 52.6, west: 13.31, ost: 13.39 })[0], '875_133');
 document.title = schlecht ? schlecht + ' Fehler' : 'Alle Tests OK';
 </script></body></html>
